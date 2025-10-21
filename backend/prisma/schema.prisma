@@ -1,0 +1,430 @@
+// Prisma Schema for SRM/SCRM Application
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ユーザー管理
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  name      String
+  role      UserRole @default(USER)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Relations
+  createdSuppliers      Supplier[]       @relation("CreatedBy")
+  createdRiskAssessments RiskAssessment[] @relation("AssessedBy")
+  createdPurchaseOrders PurchaseOrder[]  @relation("CreatedBy")
+  createdRFQs           RFQ[]            @relation("CreatedBy")
+}
+
+enum UserRole {
+  ADMIN
+  MANAGER
+  USER
+}
+
+// サプライヤー管理
+model Supplier {
+  id                String            @id @default(uuid())
+  code              String            @unique // サプライヤーコード
+  name              String            // 正式名称
+  nameKana          String?           // カナ名称
+  category          SupplierCategory
+  status            SupplierStatus    @default(ACTIVE)
+
+  // 基本情報
+  postalCode        String?
+  address           String?
+  phone             String?
+  fax               String?
+  email             String?
+  website           String?
+
+  // 財務情報
+  capital           Decimal?          @db.Decimal(15, 2) // 資本金
+  employees         Int?              // 従業員数
+  annualRevenue     Decimal?          @db.Decimal(15, 2) // 年間売上高
+
+  // 取引情報
+  transactionStart  DateTime?         // 取引開始日
+  paymentTerms      String?           // 支払条件
+  currency          String            @default("JPY")
+
+  // 評価
+  rating            Decimal?          @db.Decimal(3, 2) // 総合評価（0-5.00）
+  qualityRating     Decimal?          @db.Decimal(3, 2) // 品質評価
+  deliveryRating    Decimal?          @db.Decimal(3, 2) // 納期評価
+  priceRating       Decimal?          @db.Decimal(3, 2) // 価格評価
+
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  createdById       String
+
+  // Relations
+  createdBy         User              @relation("CreatedBy", fields: [createdById], references: [id])
+  contacts          Contact[]
+  certifications    Certification[]
+  riskAssessments   RiskAssessment[]
+  contracts         Contract[]
+  purchaseOrders    PurchaseOrder[]
+  rfqResponses      RFQResponse[]
+  performanceRecords PerformanceRecord[]
+}
+
+enum SupplierCategory {
+  RAW_MATERIAL        // 原材料
+  PARTS               // 部品
+  EQUIPMENT           // 設備
+  OUTSOURCING         // 外注加工
+  LOGISTICS           // 物流
+  IT_SERVICE          // ITサービス
+  OTHER               // その他
+}
+
+enum SupplierStatus {
+  ACTIVE              // 取引中
+  INACTIVE            // 休止中
+  SUSPENDED           // 停止中
+  EVALUATION          // 評価中
+  TERMINATED          // 取引終了
+}
+
+// 連絡先
+model Contact {
+  id          String   @id @default(uuid())
+  supplierId  String
+  name        String
+  department  String?
+  position    String?
+  email       String?
+  phone       String?
+  mobile      String?
+  isPrimary   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  supplier    Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+}
+
+// 認証・資格
+model Certification {
+  id              String   @id @default(uuid())
+  supplierId      String
+  type            String   // ISO9001, ISO14001等
+  certNumber      String?
+  issueDate       DateTime
+  expiryDate      DateTime
+  issuingBody     String?
+  documentUrl     String?
+  status          CertificationStatus @default(VALID)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  supplier        Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+}
+
+enum CertificationStatus {
+  VALID
+  EXPIRED
+  SUSPENDED
+}
+
+// リスク評価
+model RiskAssessment {
+  id                    String          @id @default(uuid())
+  supplierId            String
+  assessmentDate        DateTime
+  assessedById          String
+
+  // リスク項目（1-5のスコア、5が最も低リスク）
+  financialRisk         Int             // 財務リスク
+  operationalRisk       Int             // 操業リスク
+  complianceRisk        Int             // コンプライアンスリスク
+  geographicalRisk      Int             // 地理的リスク
+  cyberSecurityRisk     Int             // サイバーセキュリティリスク
+
+  overallRiskLevel      RiskLevel
+  notes                 String?
+  mitigationPlan        String?         // 対策計画
+  nextReviewDate        DateTime?
+
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+
+  supplier              Supplier        @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  assessedBy            User            @relation("AssessedBy", fields: [assessedById], references: [id])
+}
+
+enum RiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+// 契約管理
+model Contract {
+  id              String         @id @default(uuid())
+  supplierId      String
+  contractNumber  String         @unique
+  title           String
+  type            ContractType
+  status          ContractStatus @default(ACTIVE)
+
+  startDate       DateTime
+  endDate         DateTime
+
+  totalAmount     Decimal?       @db.Decimal(15, 2)
+  currency        String         @default("JPY")
+
+  terms           String?        // 契約条件
+  documentUrl     String?        // 契約書URL
+
+  autoRenew       Boolean        @default(false)
+  renewalNotice   Int?           // 更新通知日数（契約終了前）
+
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  supplier        Supplier       @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+}
+
+enum ContractType {
+  MASTER_AGREEMENT    // 基本契約
+  PURCHASE_AGREEMENT  // 購買契約
+  NDA                 // 秘密保持契約
+  QUALITY_AGREEMENT   // 品質保証契約
+  OTHER               // その他
+}
+
+enum ContractStatus {
+  DRAFT
+  ACTIVE
+  EXPIRED
+  TERMINATED
+}
+
+// 見積依頼（RFQ）
+model RFQ {
+  id              String        @id @default(uuid())
+  rfqNumber       String        @unique
+  title           String
+  description     String?
+
+  requestDate     DateTime      @default(now())
+  responseDeadline DateTime
+
+  status          RFQStatus     @default(DRAFT)
+
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  createdById     String
+
+  createdBy       User          @relation("CreatedBy", fields: [createdById], references: [id])
+  items           RFQItem[]
+  responses       RFQResponse[]
+}
+
+enum RFQStatus {
+  DRAFT
+  SENT
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+// RFQ明細
+model RFQItem {
+  id              String   @id @default(uuid())
+  rfqId           String
+  itemNumber      Int
+  partNumber      String?
+  description     String
+  quantity        Decimal  @db.Decimal(10, 2)
+  unit            String
+  requiredDate    DateTime?
+  specifications  String?
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  rfq             RFQ      @relation(fields: [rfqId], references: [id], onDelete: Cascade)
+
+  @@unique([rfqId, itemNumber])
+}
+
+// RFQ回答
+model RFQResponse {
+  id              String              @id @default(uuid())
+  rfqId           String
+  supplierId      String
+  responseDate    DateTime            @default(now())
+  status          RFQResponseStatus   @default(SUBMITTED)
+
+  totalAmount     Decimal?            @db.Decimal(15, 2)
+  currency        String              @default("JPY")
+
+  notes           String?
+  documentUrl     String?
+
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  rfq             RFQ                 @relation(fields: [rfqId], references: [id], onDelete: Cascade)
+  supplier        Supplier            @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  items           RFQResponseItem[]
+}
+
+enum RFQResponseStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  ACCEPTED
+  REJECTED
+}
+
+// RFQ回答明細
+model RFQResponseItem {
+  id              String      @id @default(uuid())
+  responseId      String
+  itemNumber      Int
+  unitPrice       Decimal     @db.Decimal(15, 2)
+  quantity        Decimal     @db.Decimal(10, 2)
+  leadTime        Int         // リードタイム（日数）
+  notes           String?
+
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  response        RFQResponse @relation(fields: [responseId], references: [id], onDelete: Cascade)
+
+  @@unique([responseId, itemNumber])
+}
+
+// 発注管理
+model PurchaseOrder {
+  id              String            @id @default(uuid())
+  poNumber        String            @unique
+  supplierId      String
+
+  orderDate       DateTime          @default(now())
+  requiredDate    DateTime
+
+  status          PurchaseOrderStatus @default(DRAFT)
+
+  totalAmount     Decimal           @db.Decimal(15, 2)
+  currency        String            @default("JPY")
+
+  notes           String?
+
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  createdById     String
+
+  supplier        Supplier          @relation(fields: [supplierId], references: [id])
+  createdBy       User              @relation("CreatedBy", fields: [createdById], references: [id])
+  items           PurchaseOrderItem[]
+  deliveries      Delivery[]
+}
+
+enum PurchaseOrderStatus {
+  DRAFT
+  SUBMITTED
+  CONFIRMED
+  IN_PRODUCTION
+  SHIPPED
+  DELIVERED
+  COMPLETED
+  CANCELLED
+}
+
+// 発注明細
+model PurchaseOrderItem {
+  id              String        @id @default(uuid())
+  poId            String
+  itemNumber      Int
+  partNumber      String?
+  description     String
+  quantity        Decimal       @db.Decimal(10, 2)
+  unit            String
+  unitPrice       Decimal       @db.Decimal(15, 2)
+  amount          Decimal       @db.Decimal(15, 2)
+
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  purchaseOrder   PurchaseOrder @relation(fields: [poId], references: [id], onDelete: Cascade)
+
+  @@unique([poId, itemNumber])
+}
+
+// 納品管理
+model Delivery {
+  id              String            @id @default(uuid())
+  poId            String
+  deliveryNumber  String            @unique
+
+  scheduledDate   DateTime
+  actualDate      DateTime?
+
+  status          DeliveryStatus    @default(SCHEDULED)
+
+  quantity        Decimal           @db.Decimal(10, 2)
+  receivedQuantity Decimal?         @db.Decimal(10, 2)
+
+  qualityStatus   QualityStatus?
+  qualityNotes    String?
+
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  purchaseOrder   PurchaseOrder     @relation(fields: [poId], references: [id], onDelete: Cascade)
+}
+
+enum DeliveryStatus {
+  SCHEDULED
+  SHIPPED
+  IN_TRANSIT
+  DELIVERED
+  DELAYED
+  CANCELLED
+}
+
+enum QualityStatus {
+  PENDING
+  PASSED
+  FAILED
+  CONDITIONAL
+}
+
+// パフォーマンス記録
+model PerformanceRecord {
+  id              String   @id @default(uuid())
+  supplierId      String
+  recordDate      DateTime
+
+  // 評価項目
+  qualityScore    Decimal  @db.Decimal(3, 2) // 品質スコア（0-5.00）
+  deliveryScore   Decimal  @db.Decimal(3, 2) // 納期スコア
+  priceScore      Decimal  @db.Decimal(3, 2) // 価格競争力スコア
+  responseScore   Decimal  @db.Decimal(3, 2) // 対応スコア
+
+  // 実績データ
+  defectRate      Decimal? @db.Decimal(5, 2) // 不良率（%）
+  onTimeDeliveryRate Decimal? @db.Decimal(5, 2) // 納期遵守率（%）
+
+  notes           String?
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  supplier        Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+}
