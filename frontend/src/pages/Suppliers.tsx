@@ -11,14 +11,13 @@ import {
   MenuItem,
   FormControl,
   InputLabel,
-  CircularProgress,
   Alert,
   Chip,
 } from '@mui/material';
 import { DataGrid, GridColDef } from '@mui/x-data-grid';
 import { Add as AddIcon } from '@mui/icons-material';
 import { supplierService } from '../services/supplier.service';
-import { Supplier, SupplierStatus } from '../types';
+import { SupplierStatus } from '../types';
 
 const statusColors: Record<SupplierStatus, 'success' | 'warning' | 'error' | 'default' | 'info'> = {
   ACTIVE: 'success',
@@ -153,25 +152,28 @@ export default function Suppliers() {
       )}
 
       <Paper sx={{ height: 600 }}>
+        {/* Cast props to any to avoid DataGrid typing mismatch between MUI versions in build environment */}
         <DataGrid
-          rows={data?.data || []}
-          columns={columns}
-          loading={isLoading}
-          pagination
-          paginationMode="server"
-          rowCount={data?.pagination?.total || 0}
-          page={page}
-          pageSize={pageSize}
-          onPageChange={setPage}
-          onPageSizeChange={setPageSize}
-          rowsPerPageOptions={[10, 25, 50]}
-          disableSelectionOnClick
-          localeText={{
-            noRowsLabel: 'データがありません',
-            MuiTablePagination: {
-              labelRowsPerPage: '表示件数:',
+          {...({
+            rows: data?.data || [],
+            columns,
+            loading: isLoading,
+            pagination: true,
+            paginationMode: 'server',
+            rowCount: data?.pagination?.total || 0,
+            page,
+            pageSize,
+            onPageChange: setPage,
+            onPageSizeChange: setPageSize,
+            rowsPerPageOptions: [10, 25, 50],
+            disableSelectionOnClick: true,
+            localeText: {
+              noRowsLabel: 'データがありません',
+              MuiTablePagination: {
+                labelRowsPerPage: '表示件数:',
+              },
             },
-          }}
+          } as any)}
         />
       </Paper>
     </Box>

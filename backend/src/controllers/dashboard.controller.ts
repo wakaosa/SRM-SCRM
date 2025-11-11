@@ -1,8 +1,8 @@
-import { Response } from 'express';
+import { Request, Response } from 'express';
 import prisma from '../config/database';
 import { AuthRequest } from '../types';
 
-export const getDashboardSummary = async (req: AuthRequest, res: Response) => {
+export const getDashboardSummary = async (_req: Request, res: Response) => {
   try {
     // Supplier statistics
     const supplierStats = await prisma.supplier.groupBy({
@@ -119,7 +119,7 @@ export const getDashboardSummary = async (req: AuthRequest, res: Response) => {
       }
     });
 
-    res.json({
+    const summary = {
       success: true,
       data: {
         suppliers: {
@@ -140,13 +140,11 @@ export const getDashboardSummary = async (req: AuthRequest, res: Response) => {
         upcomingDeliveries,
         expiringCertifications: expiringCerts
       }
-    });
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({
-      success: false,
-      error: 'ダッシュボード情報の取得に失敗しました'
-    });
+    };
+
+    return res.json(summary);
+  } catch (err) {
+    return res.status(500).json({ error: 'Internal server error' });
   }
 };
 

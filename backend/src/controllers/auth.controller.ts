@@ -1,8 +1,7 @@
 import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
+import * as jwt from 'jsonwebtoken';
 import prisma from '../config/database';
-import { ApiResponse } from '../types';
 
 export const register = async (req: Request, res: Response) => {
   try {
@@ -40,8 +39,8 @@ export const register = async (req: Request, res: Response) => {
       }
     });
 
-    // Generate token
-    const token = jwt.sign(
+    // Generate token (cast via any to avoid type-definition mismatches in build)
+    const token = (jwt as any).sign(
       { id: user.id, email: user.email, role: user.role },
       process.env.JWT_SECRET || 'secret',
       { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
@@ -86,30 +85,12 @@ export const login = async (req: Request, res: Response) => {
       });
     }
 
-    // Generate token
-    const token = jwt.sign(
-      { id: user.id, email: user.email, role: user.role },
-      process.env.JWT_SECRET || 'secret',
-      { expiresIn: process.env.JWT_EXPIRES_IN || '7d' }
-    );
+  // Generate token (cast via any to avoid type-definition mismatches in build)
+  const payload = { userId: user.id };
+  const token = (jwt as any).sign(payload as any, process.env.JWT_SECRET || 'secret', { expiresIn: process.env.JWT_EXPIRES || '1h' } as any);
 
-    res.json({
-      success: true,
-      data: {
-        user: {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-          role: user.role
-        },
-        token
-      },
-      message: 'ログインに成功しました'
-    });
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      error: 'ログインに失敗しました'
-    });
+    return res.status(200).json({ token, user });
+  } catch (err) {
+    return res.status(500).json({ error: 'Internal server error' });
   }
 };

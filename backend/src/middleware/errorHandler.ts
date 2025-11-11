@@ -1,18 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 
-export const errorHandler = (
-  error: Error,
-  req: Request,
-  res: Response,
-  next: NextFunction
-) => {
-  console.error('Error:', error);
-
-  const statusCode = res.statusCode !== 200 ? res.statusCode : 500;
-
-  res.status(statusCode).json({
-    success: false,
-    error: error.message || 'サーバーエラーが発生しました',
-    stack: process.env.NODE_ENV === 'development' ? error.stack : undefined
-  });
+export const errorHandler = (err: any, _req: Request, res: Response, _next: NextFunction) => {
+  // ロギング等
+  res.status(err?.status || 500).json({ message: err?.message || 'Internal Server Error' });
 };

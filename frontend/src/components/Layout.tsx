@@ -12,7 +12,6 @@ import {
   ListItemIcon,
   ListItemText,
   IconButton,
-  Avatar,
   Menu,
   MenuItem,
 } from '@mui/material';

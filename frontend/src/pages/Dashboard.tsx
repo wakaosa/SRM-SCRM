@@ -12,7 +12,6 @@ import {
 import {
   Business as BusinessIcon,
   ShoppingCart as ShoppingCartIcon,
-  Warning as WarningIcon,
   TrendingUp as TrendingUpIcon,
 } from '@mui/icons-material';
 import api from '../services/api';

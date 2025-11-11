@@ -7,8 +7,11 @@ WORKDIR /app
 COPY package*.json ./
 COPY prisma ./prisma/
 
-# Install dependencies
-RUN npm ci
+# Install system deps required by Prisma on Alpine and then install dependencies
+# Prisma requires OpenSSL and some compatibility libraries in Alpine images.
+RUN apk add --no-cache --virtual .build-deps \
+	python3 make g++ build-base openssl openssl-dev libc6-compat ca-certificates bash && \
+	npm ci
 
 # Copy source code
 COPY . .
@@ -28,8 +31,11 @@ WORKDIR /app
 COPY package*.json ./
 COPY prisma ./prisma/
 
-# Install production dependencies only
-RUN npm ci --only=production
+# Install runtime system deps and production dependencies
+RUN apk add --no-cache openssl libc6-compat ca-certificates bash && \
+	npm ci --only=production && \
+	# remove apk cache (no-op with --no-cache) and keep image small
+	true
 
 # Copy built files from builder
 COPY --from=builder /app/dist ./dist
